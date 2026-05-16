@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>JEE Advanced CBT Image Interface</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+    
+    <style>
+        /* CORE CBT LAYOUT */
+        .cbt-main-height { height: calc(100vh - 130px); }
+        .question-area-height { height: calc(100% - 60px); }
+
+        /* IMAGE SIZING */
+        #question-image {
+            width: auto;
+            max-width: 100%;
+            max-height: 55vh;
+            object-fit: contain;
+            margin: 0 auto;
+            image-rendering: -webkit-optimize-contrast;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
+            border-radius: 6px;
+        }
+
+        /* JEE PALETTE SHAPES (GUARANTEED RENDER) */
+        .status-btn {
+            width: 42px !important;
+            height: 42px !important;
+            display: flex !important;
+            align-items: center !important;
+            justify-content: center !important;
+            font-weight: bold !important;
+            font-size: 15px !important;
+            cursor: pointer !important;
+            margin: 0 auto !important;
+            transition: transform 0.1s ease !important;
+        }
+        
+        .status-btn:hover { 
+            transform: scale(1.08) !important; 
+            z-index: 10; 
+        }
+
+        .status-not-visited {
+            background-color: #e2e3e5 !important;
+            color: #333 !important;
+            border: 1px solid #ccc !important;
+            border-radius: 4px !important;
+        }
+        
+        .status-not-answered {
+            background-color: #dc3545 !important;
+            color: white !important;
+            clip-path: polygon(0 0, 100% 0, 100% 75%, 50% 100%, 0 75%) !important;
+        }
+        
+        .status-answered {
+            background-color: #28a745 !important;
+            color: white !important;
+            clip-path: polygon(0 0, 100% 0, 100% 100%, 80% 80%, 20% 80%, 0 100%) !important;
+        }
+        
+        .status-marked {
+            background-color: #6f42c1 !important;
+            color: white !important;
+            border-radius: 50% !important;
+        }
+        
+        .status-marked-answered {
+            background-color: #6f42c1 !important;
+            color: white !important;
+            border-radius: 50% !important;
+            position: relative !important;
+        }
+        
+        .status-marked-answered::after {
+            content: '' !important;
+            position: absolute !important;
+            bottom: 0px !important;
+            right: 0px !important;
+            width: 14px !important;
+            height: 14px !important;
+            background-color: #28a745 !important;
+            border-radius: 50% !important;
+            border: 2px solid white !important;
+        }
+
+        /* CUSTOM SCROLLBAR FOR PALETTE */
+        #palette-grid::-webkit-scrollbar { width: 6px; }
+        #palette-grid::-webkit-scrollbar-thumb { background-color: #cbd5e1; border-radius: 4px; }
+        
+        /* OPTION RADIO BUTTONS */
+        .option-radio {
+            accent-color: #007bff;
+            width: 20px;
+            height: 20px;
+            cursor: pointer;
+            flex-shrink: 0;
+        }
+    </style>
+</head>
+<body class="text-gray-800 antialiased h-screen overflow-hidden flex flex-col">
+
+    <div id="loading-overlay" class="fixed inset-0 bg-white/95 z-50 flex flex-col items-center justify-center hidden">
+        <div class="w-16 h-16 border-4 border-blue-600 border-t-transparent rounded-full animate-spin"></div>
+        <p class="mt-6 text-xl font-bold text-blue-900" id="loading-text">Processing...</p>
+        <p class="mt-2 text-sm text-gray-500 max-w-md text-center" id="loading-subtext"></p>
+    </div>
+
+    <div id="custom-modal" class="fixed inset-0 bg-black/60 z-[60] hidden flex items-center justify-center">
+        <div class="bg-white rounded-lg p-6 max-w-md w-full shadow-2xl transform transition-all">
+            <h3 id="modal-title" class="text-xl font-bold mb-3 text-gray-800">Alert</h3>
+            <p id="modal-message" class="mb-6 text-gray-600 whitespace-pre-wrap"></p>
+            <div class="flex justify-end gap-3" id="modal-actions"></div>
+        </div>
+    </div>
+
+    <div id="dashboard-view" class="h-full w-full overflow-y-auto bg-gray-50 hidden">
+        <div class="max-w-6xl mx-auto p-6 mt-6">
+            <div class="bg-white p-6 rounded-xl shadow-sm mb-8 flex justify-between items-center border border-gray-200">
+                <div>
+                    <h1 class="text-3xl font-bold text-blue-900">Xceelent Amar Academy CBT Engine</h1>
+                    <p class="text-gray-500 mt-1">Image-Based CBT Environment (Physics, Chem, Math)</p>
+                </div>
+                <div class="text-sm text-gray-600 bg-gray-100 px-4 py-2 rounded-lg border font-mono">
+                    UID: <span id="dash-uid" class="font-bold text-blue-700">...</span>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+                <div class="bg-white p-6 rounded-xl shadow-sm border border-gray-200 lg:col-span-1 h-fit">
+                    <h2 class="text-xl font-bold mb-4 text-gray-800 border-b pb-2">Compile Image Test</h2>
+                    <div class="space-y-4">
+                        <div>
+                            <label class="block text-sm font-semibold text-gray-700 mb-1">Test Name</label>
+                            <input type="text" id="new-test-name" placeholder="e.g., JEE Advanced Full Test 1" class="w-full border border-gray-300 p-2.5 rounded focus:ring-2 focus:ring-blue-500 outline-none">
+                        </div>
+                        <div>
+                            <label class="block text-sm font-semibold text-gray-700 mb-1">Duration (Minutes)</label>
+                            <input type="number" id="new-test-duration" value="180" class="w-full border border-gray-300 p-2.5 rounded focus:ring-2 focus:ring-blue-500 outline-none">
+                        </div>
+                        <div>
+                            <label class="block text-sm font-semibold text-gray-700 mb-1">Upload DPP/Mock (PDF)</label>
+                            <input type="file" id="pdf-upload" accept="application/pdf" class="w-full border border-gray-300 p-2 rounded bg-gray-50 cursor-pointer">
+                            <p class="text-xs text-gray-500 mt-1">Questions will be automatically sliced and converted to images.</p>
+                        </div>
+                        <div>
+                            <label class="block text-sm font-semibold text-gray-700 mb-1">Upload Answer Key (PDF)</label>
+                            <input type="file" id="answerkey-upload" accept="application/pdf" class="w-full border border-gray-300 p-2 rounded bg-gray-50 cursor-pointer">
+                            <p class="text-xs text-gray-500 mt-1">Format must be numbered: 1. A, 2-B, or 3 : C</p>
+                        </div>
+                        <button onclick="app.handlePDFUpload()" class="bg-blue-600 hover:bg-blue-700 text-white px-4 py-3 rounded-lg w-full font-bold transition-colors shadow-sm">
+                            Process PDF & Deploy Test
+                        </button>
+                    </div>
+                </div>
+
+                <div class="bg-white p-6 rounded-xl shadow-sm border border-gray-200 lg:col-span-2">
+                    <h2 class="text-xl font-bold mb-4 text-gray-800 border-b pb-2 flex justify-between items-center">
+                        <span>Available Assessments</span>
+                        <button onclick="app.fetchTests()" class="text-sm bg-gray-100 hover:bg-gray-200 text-gray-700 px-3 py-1 rounded">Refresh</button>
+                    </h2>
+                    <div id="test-list" class="space-y-4">
+                        </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="cbt-view" class="h-full w-full flex flex-col hidden bg-white">
+        <header class="bg-blue-600 text-white flex justify-between items-center px-6 py-3 shadow-md shrink-0 h-[65px]">
+            <div class="text-2xl font-bold tracking-wide" id="cbt-test-name">JEE Mock Test</div>
+            <div class="flex items-center space-x-8">
+                <div class="bg-white text-blue-900 px-4 py-1.5 rounded-md shadow-inner flex items-center gap-2">
+                    <span class="text-sm font-semibold uppercase tracking-wider text-gray-600">Time Left</span>
+                    <span id="timer-display" class="font-bold text-xl font-mono">00:00:00</span>
+                </div>
+                <div class="flex items-center space-x-3">
+                    <div class="w-10 h-10 bg-gray-200 rounded flex items-center justify-center text-blue-800 font-bold border-2 border-white shadow">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" /></svg>
+                    </div>
+                    <div class="text-sm leading-tight">
+                        <div class="font-bold">Candidate</div>
+                        <div class="text-blue-200" id="cbt-uid-display">...</div>
+                    </div>
+                </div>
+            </div>
+        </header>
+
+        <div class="flex flex-col lg:flex-row flex-grow overflow-hidden cbt-main-height">
+            
+            <div class="w-full lg:w-[75%] border-r flex flex-col bg-white overflow-hidden">
+                <div class="bg-gray-100 border-b px-6 py-2 flex justify-between items-center shrink-0 h-[45px]">
+                    <div class="font-bold text-gray-800">Subject: <span class="text-blue-600">General</span></div>
+                    <div class="text-sm font-bold text-gray-600 bg-gray-200 px-3 py-1 rounded shadow-sm">Single Correct Type</div>
+                </div>
+
+                <div class="p-8 overflow-y-auto question-area-height flex-grow relative flex flex-col">
+                    <div class="flex justify-between border-b border-gray-300 pb-3 mb-6 shrink-0">
+                        <div class="font-bold text-xl text-blue-900">Question <span id="q-num-display">1</span></div>
+                        <div class="text-sm text-gray-500 font-semibold tracking-wide">Marks: +4 / -1</div>
+                    </div>
+                    
+                    <div class="mb-8 flex justify-center bg-white">
+                        <img id="question-image" src="" alt="Question Content Loading..." class="border border-gray-200 rounded object-contain max-h-[500px]">
+                    </div>
+
+                    <div class="mt-auto bg-gray-50 p-6 rounded-lg border border-gray-200 shadow-inner">
+                        <h4 class="text-sm font-bold text-gray-500 uppercase mb-4 tracking-wider">Select your answer:</h4>
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-4" id="options-container">
+                            </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="w-full lg:w-[25%] bg-blue-50 flex flex-col shrink-0 border-l border-gray-300">
+                <div class="p-4 bg-white border-b shadow-sm z-10 shrink-0">
+                    <div class="grid grid-cols-2 gap-y-4 gap-x-2 text-[11px] font-semibold text-gray-700 leading-tight">
+                        <div class="flex items-center"><div class="w-8 h-8 shrink-0 status-answered mr-2 flex items-center justify-center text-white" id="stat-ans">0</div> Answered</div>
+                        <div class="flex items-center"><div class="w-8 h-8 shrink-0 status-not-answered mr-2 flex items-center justify-center text-white" id="stat-not-ans">0</div> Not Answered</div>
+                        <div class="flex items-center"><div class="w-8 h-8 shrink-0 status-not-visited mr-2 flex items-center justify-center border border-gray-300" id="stat-not-vis">0</div> Not Visited</div>
+                        <div class="flex items-center"><div class="w-8 h-8 shrink-0 status-marked mr-2 flex items-center justify-center text-white" id="stat-mark">0</div> Marked</div>
+                        <div class="flex items-center col-span-2"><div class="w-8 h-8 shrink-0 status-marked-answered mr-2 flex items-center justify-center text-white" id="stat-mark-ans">0</div> Answered & Marked for Review</div>
+                    </div>
+                </div>
+
+                <div class="bg-blue-600 text-white p-2.5 text-center font-bold text-sm shadow-inner shrink-0 tracking-wide">
+                    Question Palette
+                </div>
+
+                <div class="p-5 overflow-y-auto flex-grow grid grid-cols-4 gap-3 content-start" id="palette-grid">
+                    </div>
+            </div>
+        </div>
+
+        <div class="bg-gray-100 border-t flex justify-between items-center px-6 shrink-0 h-[70px] shadow-[0_-2px_10px_rgba(0,0,0,0.05)]">
+            <div class="space-x-3 flex">
+                <button onclick="cbtEngine.saveAndNext(true)" class="bg-white border border-gray-300 text-gray-700 px-5 py-2.5 font-bold text-sm hover:bg-gray-50 rounded shadow-sm transition-colors">
+                    Save & Mark for Review
+                </button>
+                <button onclick="cbtEngine.clearResponse()" class="bg-white border border-gray-300 text-gray-700 px-5 py-2.5 font-bold text-sm hover:bg-gray-50 rounded shadow-sm transition-colors">
+                    Clear Response
+                </button>
+                <button onclick="cbtEngine.markForReviewAndNext()" class="bg-blue-50 border border-blue-200 text-blue-700 px-5 py-2.5 font-bold text-sm hover:bg-blue-100 rounded shadow-sm transition-colors">
+                    Mark for Review & Next
+                </button>
+            </div>
+            <div class="space-x-4 flex">
+                <button onclick="cbtEngine.saveAndNext(false)" class="bg-green-600 text-white border border-green-700 px-8 py-2.5 font-bold text-sm hover:bg-green-700 rounded shadow transition-colors">
+                    Save & Next
+                </button>
+                <button onclick="cbtEngine.confirmSubmit()" class="bg-blue-600 text-white border border-blue-700 px-8 py-2.5 font-bold text-sm hover:bg-blue-700 rounded shadow transition-colors ml-4">
+                    Submit
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <div id="result-view" class="h-full w-full overflow-y-auto bg-gray-100 hidden flex flex-col items-center py-12">
+        <div class="bg-white p-10 rounded-xl shadow-2xl max-w-3xl w-full border-t-8 border-blue-600">
+            <div class="text-center mb-8">
+                <h1 class="text-4xl font-extrabold text-gray-800 mb-2">Examination Scorecard</h1>
+                <h2 id="result-test-name" class="text-xl text-gray-500 font-medium">...</h2>
+                <div class="mt-2 text-sm text-gray-400 font-mono" id="result-date"></div>
+            </div>
+            
+            <div class="grid grid-cols-3 gap-6 mb-10">
+                <div class="bg-blue-50 p-6 rounded-lg text-center border border-blue-100 shadow-sm">
+                    <div class="text-sm text-blue-600 font-bold uppercase tracking-wider mb-2">Total Score</div>
+                    <div class="text-5xl font-black text-blue-800" id="res-score">0</div>
+                </div>
+                <div class="bg-green-50 p-6 rounded-lg text-center border border-green-100 shadow-sm">
+                    <div class="text-sm text-green-600 font-bold uppercase tracking-wider mb-2">Accuracy</div>
+                    <div class="text-5xl font-black text-green-800" id="res-accuracy">0%</div>
+                </div>
+                <div class="bg-purple-50 p-6 rounded-lg text-center border border-purple-100 shadow-sm">
+                    <div class="text-sm text-purple-600 font-bold uppercase tracking-wider mb-2">Attempted</div>
+                    <div class="text-5xl font-black text-purple-800"><span id="res-attempted">0</span><span class="text-2xl text-purple-400">/<span id="res-total">0</span></span></div>
+                </div>
+            </div>
+
+            <div class="bg-gray-50 rounded-lg border border-gray-200 overflow-hidden">
+                <table class="w-full text-left border-collapse">
+                    <tbody class="divide-y divide-gray-200">
+                        <tr class="hover:bg-gray-100 transition-colors">
+                            <th class="py-4 px-6 font-semibold text-gray-700">Correct Answers (+4)</th>
+                            <td id="res-correct" class="font-bold text-right px-6 text-green-600 text-lg">0</td>
+                        </tr>
+                        <tr class="hover:bg-gray-100 transition-colors">
+                            <th class="py-4 px-6 font-semibold text-gray-700">Incorrect Answers (-1)</th>
+                            <td id="res-incorrect" class="font-bold text-right px-6 text-red-600 text-lg">0</td>
+                        </tr>
+                        <tr class="hover:bg-gray-100 transition-colors">
+                            <th class="py-4 px-6 font-semibold text-gray-700">Unattempted (0)</th>
+                            <td id="res-unattempted" class="font-bold text-right px-6 text-gray-600 text-lg">0</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <div class="mt-10 text-center">
+                <button onclick="app.switchView('dashboard-view')" class="bg-gray-800 text-white px-8 py-3 rounded-lg font-bold hover:bg-gray-900 shadow-md transition-colors">
+                    Return to Dashboard
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script type="module" src="js/app.js"></script>
+</body>
+</html>
